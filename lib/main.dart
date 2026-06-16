@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:math'; // Used for generating mock data on click
+import 'income_page.dart';
+import 'expense_page.dart';
+import 'financial_summary_page.dart';
 
 void main() {
   runApp(const PocketGuardApp());
@@ -53,6 +56,23 @@ class _HomePageState extends State<HomePage> {
 
   double get _totalBalance => _totalIncome - _totalExpenses;
 
+  double get _savingsRate {
+    if (_totalIncome == 0) return 0;
+    return (_totalBalance / _totalIncome) * 100;
+  }
+
+  String get _financialStatus {
+  if (_totalBalance >= 2000) {
+    return "Excellent";
+  } else if (_totalBalance >= 1000) {
+    return "Good";
+  } else if (_totalBalance > 0) {
+    return "Average";
+  } else {
+    return "Needs Attention";
+  }
+}
+
   // Functions to simulate recording data
   void _addIncome() {
     setState(() {
@@ -87,8 +107,100 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
-      appBar: AppBar(
+  drawer: Drawer(
+    child: ListView(
+      children: [
+        const DrawerHeader(
+          decoration: BoxDecoration(
+            color: Color(0xFF1E3A8A),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.account_balance_wallet,
+                color: Colors.white,
+                size: 50,
+              ),
+              SizedBox(height: 10),
+              Text(
+                'Pocket Guard',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        ListTile(
+  leading: const Icon(Icons.dashboard),
+  title: const Text('Dashboard'),
+  onTap: () {
+    Navigator.pop(context);
+  },
+),
+
+        ListTile(
+  leading: const Icon(Icons.attach_money),
+  title: const Text('Income'),
+  onTap: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const IncomePage(),
+      ),
+    );
+  },
+),
+
+        ListTile(
+  leading: const Icon(Icons.money_off),
+  title: const Text('Expenses'),
+  onTap: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ExpensePage(),
+      ),
+    );
+  },
+),
+
+        ListTile(
+          leading: Icon(Icons.add_circle),
+          title: Text('Add Income'),
+        ),
+
+        ListTile(
+          leading: Icon(Icons.remove_circle),
+          title: Text('Add Expense'),
+        ),
+
+       ListTile(
+  leading: const Icon(Icons.pie_chart),
+  title: const Text('Financial Summary'),
+  onTap: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FinancialSummaryPage(
+          totalIncome: _totalIncome,
+          totalExpenses: _totalExpenses,
+          balance: _totalBalance,
+        ),
+      ),
+    );
+  },
+),
+      ],
+    ),
+  ),
+
+  backgroundColor: Colors.grey[100],
+  appBar: AppBar(
         title: const Text(
           '🛡️ Pocket Guard',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
@@ -118,7 +230,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '\$${_totalBalance.toStringAsFixed(2)}',
+                        'RM ${_totalBalance.toStringAsFixed(2)}',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 32,
@@ -139,6 +251,102 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
+
+// SIMPLE FINANCIAL SUMMARY
+Card(
+  elevation: 3,
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(16),
+  ),
+  child: Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Financial Summary',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Total Income'),
+            Text(
+              'RM ${_totalIncome.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: Colors.green,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 8),
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Total Expenses'),
+            Text(
+              'RM ${_totalExpenses.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: Colors.red,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+
+        const Divider(height: 24),
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Savings Rate'),
+            Text(
+              'RM ${_savingsRate.toStringAsFixed(1)}%',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 8),
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Financial Status'),
+            Text(
+              _financialStatus,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: _financialStatus == 'Excellent'
+                    ? Colors.green
+                    : _financialStatus == 'Good'
+                        ? Colors.blue
+                        : _financialStatus == 'Average'
+                            ? Colors.orange
+                            : Colors.red,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+),
+
+            const SizedBox(height: 24),
+
+// 2. QUICK ACTIONS
 
               // 2. QUICK ACTIONS (RECORD INCOME / EXPENSES)
               const Text(
@@ -241,7 +449,7 @@ class _HomePageState extends State<HomePage> {
         Text(label, style: const TextStyle(color: Colors.white70, fontSize: 14)),
         const SizedBox(height: 4),
         Text(
-          '\$${amount.toStringAsFixed(2)}',
+          'RM ${amount.toStringAsFixed(2)}',
           style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold),
         ),
       ],
