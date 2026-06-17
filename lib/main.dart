@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:math'; // Used for generating mock data on click
+import 'analysis_page.dart';
 
 void main() {
   runApp(const PocketGuardApp());
