@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dart:math'; // Used for generating mock data on click
 
 void main() {
   runApp(const PocketGuardApp());
@@ -15,15 +14,34 @@ class PocketGuardApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1E3A8A), // Deep guard blue
+          seedColor: const Color(0xFF1E3A8A), // Your original deep guard blue
           primary: const Color(0xFF1E3A8A),
-          secondary: const Color(0xFF10B981), // Emerald green for income
+          secondary: const Color(0xFF10B981), // Your original emerald green for income
         ),
         useMaterial3: true,
       ),
       home: const HomePage(),
     );
   }
+}
+
+/// Advanced Data Model representing a strongly-typed financial record
+class FinancialRecord {
+  final String id;
+  final String title;
+  final double amount;
+  final bool isIncome;
+  final DateTime timestamp;
+  final String category;
+
+  const FinancialRecord({
+    required this.id,
+    required this.title,
+    required this.amount,
+    required this.isIncome,
+    required this.timestamp,
+    required this.category,
+  });
 }
 
 class HomePage extends StatefulWidget {
@@ -34,60 +52,41 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Mock Data Structure for Financial Records
-  final List<Map<String, dynamic>> _transactions = [
-    {'title': 'Salary', 'amount': 3000.0, 'isIncome': true, 'date': 'Today'},
-    {'title': 'Groceries', 'amount': 54.50, 'isIncome': false, 'date': 'Today'},
-    {'title': 'Freelance Gig', 'amount': 250.0, 'isIncome': true, 'date': 'Yesterday'},
-    {'title': 'Coffee', 'amount': 6.80, 'isIncome': false, 'date': 'Yesterday'},
+  // Strongly-typed state registry
+  final List<FinancialRecord> _repository = [
+    FinancialRecord(id: '1', title: 'Salary', amount: 3000.0, isIncome: true, timestamp: DateTime.now(), category: 'Job'),
+    FinancialRecord(id: '2', title: 'Groceries', amount: 154.50, isIncome: false, timestamp: DateTime.now().subtract(const Duration(hours: 4)), category: 'Food'),
+    FinancialRecord(id: '3', title: 'Freelance Gig', amount: 250.0, isIncome: true, timestamp: DateTime.now().subtract(const Duration(days: 1)), category: 'Side Hustle'),
+    FinancialRecord(id: '4', title: 'Coffee', amount: 6.80, isIncome: false, timestamp: DateTime.now().subtract(const Duration(days: 1)), category: 'Leisure'),
+    FinancialRecord(id: '5', title: 'Rent', amount: 850.0, isIncome: false, timestamp: DateTime.now().subtract(const Duration(days: 3)), category: 'Housing'),
+    FinancialRecord(id: '6', title: 'Electric Bill', amount: 120.0, isIncome: false, timestamp: DateTime.now().subtract(const Duration(days: 4)), category: 'Utilities'),
   ];
 
-  // Helper functions for Simple Financial Summary
-  double get _totalIncome => _transactions
-      .where((tx) => tx['isIncome'] == true)
-      .fold(0.0, (sum, tx) => sum + tx['amount']);
+  // Filter State: 0 = All, 1 = Income Only, 2 = Expenses Only
+  int _selectedFilterIndex = 0;
 
-  double get _totalExpenses => _transactions
-      .where((tx) => tx['isIncome'] == false)
-      .fold(0.0, (sum, tx) => sum + tx['amount']);
+  // --- COMPUTED ADVANCED METRICS ENGINE ---
+  double get _aggregateIncome => _repository.where((item) => item.isIncome).fold(0.0, (sum, item) => sum + item.amount);
+  double get _aggregateExpenses => _repository.where((item) => !item.isIncome).fold(0.0, (sum, item) => sum + item.amount);
+  double get _netSpread => _aggregateIncome - _aggregateExpenses;
+  
+  // Savings Rate = (Net Income / Total Income) * 100
+  double get _savingsRate => _aggregateIncome > 0 ? (_netSpread / _aggregateIncome) * 100 : 0.0;
+  
+  // Burn Velocity Ratio = Total Expenses / Total Income
+  double get _burnVelocity => _aggregateIncome > 0 ? (_aggregateExpenses / _aggregateIncome) : 0.0;
 
-  double get _totalBalance => _totalIncome - _totalExpenses;
-
-  // Functions to simulate recording data
-  void _addIncome() {
-    setState(() {
-      double randomAmount = (Random().nextInt(500) + 50).toDouble();
-      _transactions.insert(0, {
-        'title': 'Bonus Income',
-        'amount': randomAmount,
-        'isIncome': true,
-        'date': 'Just Now',
-      });
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Income recorded successfully!'), backgroundColor: Colors.green),
-    );
-  }
-
-  void _addExpense() {
-    setState(() {
-      double randomAmount = (Random().nextInt(100) + 5).toDouble();
-      _transactions.insert(0, {
-        'title': 'Random Expense',
-        'amount': randomAmount,
-        'isIncome': false,
-        'date': 'Just Now',
-      });
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Expense recorded successfully!'), backgroundColor: Colors.redAccent),
-    );
+  // Dynamically filters the list based on selected segment tab
+  List<FinancialRecord> get _filteredRecords {
+    if (_selectedFilterIndex == 1) return _repository.where((r) => r.isIncome).toList();
+    if (_selectedFilterIndex == 2) return _repository.where((r) => !r.isIncome).toList();
+    return _repository;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
+      backgroundColor: const Color(0xFFF8FAFC), // Slate 50 background
       appBar: AppBar(
         title: const Text(
           '🛡️ Pocket Guard',
@@ -95,139 +94,34 @@ class _HomePageState extends State<HomePage> {
         ),
         backgroundColor: Theme.of(context).colorScheme.primary,
         centerTitle: true,
+        elevation: 0,
       ),
       body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
         child: Padding(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. FINANCIAL SUMMARY CARD
-              Card(
-                elevation: 4,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                color: Theme.of(context).colorScheme.primary,
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  key: const Key('summary_card'),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Total Balance',
-                        style: TextStyle(color: Colors.white70, fontSize: 16),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '\$${_totalBalance.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _buildSummaryItem('Income', _totalIncome, Colors.greenAccent),
-                          Container(width: 1, height: 40, color: Colors.white30),
-                          _buildSummaryItem('Expenses', _totalExpenses, Colors.redAccent),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              // 1. MASTER ADVANCED ANALYTICS METRIC CARD
+              _buildAdvancedAnalyticsCard(),
+              const SizedBox(height: 20),
+
+              // 2. RUNTIME GRAPHICAL EFFICIENCY GAUGES
+              _buildEfficiencyGauges(),
               const SizedBox(height: 24),
 
-              // 2. QUICK ACTIONS (RECORD INCOME / EXPENSES)
+              // 3. INTERACTIVE SEGMENTED FILTER MATRIX
               const Text(
-                'Quick Actions',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                'Recent Transactions',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E3A8A)),
               ),
+              const SizedBox(height: 10),
+              _buildSegmentedFilterBar(),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _addIncome,
-                      icon: const Icon(Icons.add_circle, color: Colors.white),
-                      label: const Text('Add Income', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green[700],
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _addExpense,
-                      icon: const Icon(Icons.remove_circle, color: Colors.white),
-                      label: const Text('Add Expense', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red[700],
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 28),
 
-              // 3. FINANCIAL RECORDS (VIEW TRANSACTIONS)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Recent Transactions',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      // Future feature: Navigate to a dedicated list page
-                    },
-                    child: const Text('See All'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _transactions.length,
-                itemBuilder: (context, index) {
-                  final tx = _transactions[index];
-                  return Card(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: tx['isIncome'] ? Colors.green[50] : Colors.red[50],
-                        child: Icon(
-                          tx['isIncome'] ? Icons.arrow_downward : Icons.arrow_upward,
-                          color: tx['isIncome'] ? Colors.green : Colors.red,
-                        ),
-                      ),
-                      title: Text(
-                        tx['title'],
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(tx['date']),
-                      trailing: Text(
-                        '${tx['isIncome'] ? '+' : '-'}\$${tx['amount'].toStringAsFixed(2)}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: tx['isIncome'] ? Colors.green[700] : Colors.red[700],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+              // 4. DYNAMIC DISTRIBUTION LIST STREAM
+              _buildFilteredListStream(),
             ],
           ),
         ),
@@ -235,16 +129,227 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildSummaryItem(String label, double amount, Color color) {
-    return Column(
-      children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 14)),
-        const SizedBox(height: 4),
-        Text(
-          '\$${amount.toStringAsFixed(2)}',
-          style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold),
+  Widget _buildAdvancedAnalyticsCard() {
+    return Card(
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      color: Theme.of(context).colorScheme.primary, // Using your core theme color
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Total Balance',
+              style: TextStyle(color: Colors.white70, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '\$${_netSpread.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Divider(color: Colors.white30, height: 1),
+            ),
+            Row(
+              children: [
+                Expanded(child: _buildMetricSubItem('Income', _aggregateIncome, Colors.greenAccent, Icons.arrow_upward_rounded)),
+                Container(width: 1, height: 45, color: Colors.white30),
+                Expanded(child: _buildMetricSubItem('Expenses', _aggregateExpenses, Colors.redAccent, Icons.arrow_downward_rounded)),
+              ],
+            )
+          ],
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildMetricSubItem(String label, double val, Color accentColor, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 14, color: accentColor),
+              const SizedBox(width: 4),
+              Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '\$${val.toStringAsFixed(2)}',
+            style: TextStyle(color: accentColor, fontSize: 18, fontWeight: FontWeight.bold),
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEfficiencyGauges() {
+    final bool isHealthy = _savingsRate > 20;
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2E8F0)), // Fixed compile error here
+      ),
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Income Retention Rate', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    Text(
+                      isHealthy ? 'Healthy Savings Margin' : 'High Volatility/Low Retention',
+                      style: TextStyle(color: isHealthy ? Colors.green[700] : Colors.amber[700], fontSize: 12),
+                    ),
+                  ],
+                ),
+                Text('${_savingsRate.toStringAsFixed(1)}%', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: isHealthy ? Colors.green : Colors.amber)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Income Burn Efficiency', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    Text('${(_burnVelocity * 100).toStringAsFixed(0)}% Spent', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: _burnVelocity.clamp(0.0, 1.0),
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(4),
+                  backgroundColor: const Color(0xFFF1F5F9),
+                  color: _burnVelocity > 0.8 ? Colors.red : (_burnVelocity > 0.5 ? Colors.amber : Colors.green), // Fixed compile error here
+                )
+              ],
+            )
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSegmentedFilterBar() {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE2E8F0),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          _buildFilterButton('All Items', 0),
+          _buildFilterButton('Income', 1),
+          _buildFilterButton('Expenses', 2),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterButton(String text, int targetIndex) {
+    final bool isSelected = _selectedFilterIndex == targetIndex;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedFilterIndex = targetIndex),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: isSelected ? [const BoxShadow(color: Color(0x0F0F172A), blurRadius: 4, offset: Offset(0, 2))] : [],
+          ),
+          child: Center(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected ? const Color(0xFF1E3A8A) : const Color(0xFF64748B),
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilteredListStream() {
+    final list = _filteredRecords;
+    if (list.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: Text('No transactions found for this filter.', style: TextStyle(color: Colors.grey))),
+      );
+    }
+
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: list.length,
+      itemBuilder: (context, index) {
+        final item = list[index];
+        final double parentPool = item.isIncome ? _aggregateIncome : _aggregateExpenses;
+        final double diagnosticWeight = parentPool > 0 ? (item.amount / parentPool) * 100 : 0.0;
+
+        return Container(
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFF1F5F9)),
+            boxShadow: const [BoxShadow(color: Color(0x050F172A), blurRadius: 8, offset: Offset(0, 4))],
+          ),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: CircleAvatar(
+              radius: 18,
+              backgroundColor: item.isIncome ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+              child: Icon(
+                item.isIncome ? Icons.arrow_downward : Icons.arrow_upward,
+                size: 16,
+                color: item.isIncome ? Colors.green : Colors.red,
+              ),
+            ),
+            title: Text(
+              item.title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1E293B)),
+            ),
+            subtitle: Text(
+              'Category: ${item.category} • ${diagnosticWeight.toStringAsFixed(1)}% of total',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+            ),
+            trailing: Text(
+              '${item.isIncome ? '+' : '-'}\$${item.amount.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+                color: item.isIncome ? Colors.green[700] : Colors.red[700],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
