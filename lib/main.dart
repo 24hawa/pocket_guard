@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:provider/provider.dart';
-import 'income_page.dart';
-import 'expense_page.dart';
-import 'expense_list_screen.dart';
-import 'expense_provider.dart';
+import 'auth_page.dart';
+import 'financial_bot.dart';
+import 'income.dart';
+import 'expense.dart';
 import 'financial_summary_page.dart';
-import 'view_financial_record.dart';
+import 'analysis_page.dart';
+import 'financial_record.dart';
 
+// Database setup
 Future<void> main() async {
-  // Ensure Flutter framework bindings are fully initialized
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase globally
   await Supabase.initialize(
     url: 'https://ycgudpvxwbgmerbjtwya.supabase.co',
     anonKey:
@@ -22,36 +22,49 @@ Future<void> main() async {
   runApp(
     ChangeNotifierProvider(
       create: (context) => ExpenseProvider(),
-      child: const MyApp(),
+      child: const PocketGuard(),
     ),
   );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class PocketGuard extends StatefulWidget {
+  const PocketGuard({super.key});
+
+  @override
+  State<PocketGuard> createState() => _PocketGuardState();
+}
+
+class _PocketGuardState extends State<PocketGuard> {
+  final _supabase = Supabase.instance.client;
+  bool _isUserLoggedIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final currentSession = _supabase.auth.currentSession;
+    if (currentSession != null) {
+      _isUserLoggedIn = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Pocket Guard',
       debugShowCheckedModeBanner: false,
-
-      // Override the global theme here
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme:
-            ColorScheme.fromSeed(
-              seedColor: const Color(0xFF1E3A8A), // Your deep blue
-              brightness: Brightness.light,
-            ).copyWith(
-              // Force the primary color to be intense, not pale
-              primary: const Color(0xFF1E3A8A),
-              // Force container spaces to use your vibrant tone instead of pastel blue
-              primaryContainer: const Color(0xFF1E3A8A),
-              onPrimaryContainer: Colors.white,
-            ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E3A8A)),
       ),
-      home: const PocketGuardDashboard(),
+      home: _isUserLoggedIn
+          ? const PocketGuardDashboard()
+          : AuthScreen(
+              onAuthenticated: () {
+                setState(() {
+                  _isUserLoggedIn = true;
+                });
+              },
+            ),
     );
   }
 }
@@ -64,10 +77,10 @@ class PocketGuardDashboard extends StatefulWidget {
 }
 
 class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
-  // Initialize the Supabase instance client wrapper
   final supabase = Supabase.instance.client;
 
-  // State variables bound live to the UI layout
+  int _currentNavIndex = 0;
+
   double _totalBalance = 0.0;
   double _totalIncome = 0.0;
   double _totalExpenses = 0.0;
@@ -75,7 +88,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
   String _financialStatus = 'Average';
   bool _isDashboardLoading = true;
   int _selectedFilterIndex = 0;
-  // Array updated dynamically from combined income and expense logs
+
   List<Map<String, dynamic>> _transactions = [];
 
   @override
@@ -84,7 +97,6 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
     _fetchDashboardData();
   }
 
-  // Fetches data streams from both tables and computes calculations instantly
   Future<void> _fetchDashboardData() async {
     if (!mounted) return;
     setState(() {
@@ -92,34 +104,58 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
     });
 
     try {
-      // 1. Fetch Income records from Supabase
+      final currentUser = supabase.auth.currentUser;
+      if (currentUser == null) {
+        if (!mounted) return;
+        setState(() {
+          _isDashboardLoading = false;
+        });
+        return;
+      }
+      final String userId = currentUser.id;
+
       final incomeResponse = await supabase
           .from('income')
           .select()
+          .eq('user_id', userId)
           .order('date', ascending: false);
       final List<Map<String, dynamic>> incomes =
           List<Map<String, dynamic>>.from(incomeResponse);
 
-      // 2. Fetch Expense records from Supabase
       final expenseResponse = await supabase
           .from('expenses')
           .select()
+          .eq('user_id', userId)
           .order('date', ascending: false);
       final List<Map<String, dynamic>> expenses =
           List<Map<String, dynamic>>.from(expenseResponse);
 
-      // 3. Compute Totals
-      double computedIncome = incomes.fold(0.0, (sum, item) {
-        return sum + double.parse(item['amount'].toString());
-      });
+      final now = DateTime.now();
+      final currentYear = now.year;
+      final currentMonth = now.month;
 
-      double computedExpenses = expenses.fold(0.0, (sum, item) {
-        return sum + double.parse(item['amount'].toString());
-      });
+      double computedIncome = incomes
+          .where((item) {
+            if (item['date'] == null) return false;
+            final date = DateTime.parse(item['date'].toString());
+            return date.year == currentYear && date.month == currentMonth;
+          })
+          .fold(0.0, (sum, item) {
+            return sum + double.parse(item['amount'].toString());
+          });
+
+      double computedExpenses = expenses
+          .where((item) {
+            if (item['date'] == null) return false;
+            final date = DateTime.parse(item['date'].toString());
+            return date.year == currentYear && date.month == currentMonth;
+          })
+          .fold(0.0, (sum, item) {
+            return sum + double.parse(item['amount'].toString());
+          });
 
       double computedBalance = computedIncome - computedExpenses;
 
-      // 4. Calculate Savings Rate Safely
       double computedSavingsRate = 0.0;
       if (computedIncome > 0) {
         computedSavingsRate =
@@ -127,7 +163,6 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
         if (computedSavingsRate < 0) computedSavingsRate = 0.0;
       }
 
-      // 5. Compute Dynamic Status Tier
       String computedStatus = 'Average';
       if (computedSavingsRate >= 50) {
         computedStatus = 'Excellent';
@@ -139,12 +174,11 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
         computedStatus = 'Critical';
       }
 
-      // 6. Merge logs and sort chronologically for "Recent Transactions"
       List<Map<String, dynamic>> combinedTxs = [];
 
       for (var inc in incomes) {
         combinedTxs.add({
-          'title': inc['source'] ?? 'Income Source',
+          'title': inc['source'] ?? inc['title'] ?? 'Income Source',
           'date': inc['date'] ?? '',
           'amount': double.parse(inc['amount'].toString()),
           'isIncome': true,
@@ -154,7 +188,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
 
       for (var exp in expenses) {
         combinedTxs.add({
-          'title': exp['title'] ?? 'Expense Target',
+          'title': exp['title'] ?? exp['remark'] ?? 'Expense Target',
           'date': exp['date'] ?? '',
           'amount': double.parse(exp['amount'].toString()),
           'isIncome': false,
@@ -162,24 +196,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
         });
       }
 
-      // Sort newest to oldest
       combinedTxs.sort((a, b) => b['rawDate'].compareTo(a['rawDate']));
-
-      List<Map<String, dynamic>> _getFilteredTransactions() {
-        List<Map<String, dynamic>> filtered = _transactions;
-        if (_selectedFilterIndex == 1) {
-          filtered = _transactions
-              .where((tx) => tx['isIncome'] == true)
-              .toList();
-        } else if (_selectedFilterIndex == 2) {
-          filtered = _transactions
-              .where((tx) => tx['isIncome'] == false)
-              .toList();
-        }
-
-        // Cap at 5 dynamically based on filter selection context
-        return filtered.length > 5 ? filtered.sublist(0, 5) : filtered;
-      }
 
       if (!mounted) return;
       setState(() {
@@ -192,7 +209,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
         _isDashboardLoading = false;
       });
     } catch (error) {
-      debugPrint("Error updating dynamic balance pools: $error");
+      debugPrint("Error updating dynamic data: $error");
       if (!mounted) return;
       setState(() {
         _isDashboardLoading = false;
@@ -204,30 +221,61 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
     final sourceController = TextEditingController();
     final amountController = TextEditingController();
 
+    final List<String> categories = [
+      'Salary',
+      'Side Jobs',
+      'Allowances',
+      'Investments',
+      'Others',
+    ];
+    String selectedCategory = categories.first;
+
     showDialog(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Record Income'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: sourceController,
-                decoration: const InputDecoration(
-                  labelText: 'Income Source',
-                  hintText: 'Example: Salary',
-                ),
-              ),
-              TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Amount',
-                  hintText: 'Example: 3000',
-                ),
-              ),
-            ],
+          title: const Text('Add Income'),
+          content: StatefulBuilder(
+            builder: (BuildContext context, StateSetter setDialogState) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: selectedCategory,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: categories.map((String category) {
+                      return DropdownMenuItem<String>(
+                        value: category,
+                        child: Text(category),
+                      );
+                    }).toList(),
+                    onChanged: (String? newValue) {
+                      if (newValue != null) {
+                        setDialogState(() {
+                          selectedCategory = newValue;
+                        });
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: sourceController,
+                    decoration: const InputDecoration(
+                      labelText: 'Income Source',
+                      hintText: 'Example: Salary',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: amountController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Amount',
+                      hintText: 'Example: 3000',
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           actions: [
             TextButton(
@@ -239,37 +287,21 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
                 final source = sourceController.text.trim();
                 final amount = double.tryParse(amountController.text.trim());
 
-                if (source.isEmpty || amount == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter valid income details'),
-                      backgroundColor: Colors.redAccent,
-                    ),
-                  );
-                  return;
-                }
+                if (source.isEmpty || amount == null) return;
 
-                // Push clean data to Supabase
+                final currentUser = supabase.auth.currentUser;
+                if (currentUser == null) return;
+
                 await supabase.from('income').insert({
+                  'user_id': currentUser.id,
                   'source': source,
                   'amount': amount,
+                  'category': selectedCategory,
                   'date': DateTime.now().toIso8601String().split('T')[0],
                 });
 
-                // Instantly recompute mathematical states across components
                 await _fetchDashboardData();
-
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
-
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Income recorded successfully!'),
-                    backgroundColor: Colors.green,
-                  ),
-                );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
               },
               child: const Text('Save'),
             ),
@@ -283,30 +315,62 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
     final titleController = TextEditingController();
     final amountController = TextEditingController();
 
+    final List<String> categories = [
+      'Food',
+      'Transport',
+      'Housing',
+      'Utilities',
+      'Shopping',
+      'Others',
+    ];
+    String selectedCategory = categories.first;
+
     showDialog(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Record Expense'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Expense Target',
-                  hintText: 'Example: Food',
-                ),
-              ),
-              TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Amount',
-                  hintText: 'Example: 15.50',
-                ),
-              ),
-            ],
+          title: const Text('Add Expense'),
+          content: StatefulBuilder(
+            builder: (BuildContext context, StateSetter setDialogState) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: selectedCategory,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: categories.map((String category) {
+                      return DropdownMenuItem<String>(
+                        value: category,
+                        child: Text(category),
+                      );
+                    }).toList(),
+                    onChanged: (String? newValue) {
+                      if (newValue != null) {
+                        setDialogState(() {
+                          selectedCategory = newValue;
+                        });
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: titleController,
+                    decoration: const InputDecoration(
+                      labelText: 'Remark',
+                      hintText: 'Example: Groceries',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: amountController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Amount',
+                      hintText: 'Example: 15.50',
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           actions: [
             TextButton(
@@ -318,37 +382,21 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
                 final title = titleController.text.trim();
                 final amount = double.tryParse(amountController.text.trim());
 
-                if (title.isEmpty || amount == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter valid expense details'),
-                      backgroundColor: Colors.redAccent,
-                    ),
-                  );
-                  return;
-                }
+                if (title.isEmpty || amount == null) return;
 
-                // Push expense metrics cloudwards
+                final currentUser = supabase.auth.currentUser;
+                if (currentUser == null) return;
+
                 await supabase.from('expenses').insert({
+                  'user_id': currentUser.id,
                   'title': title,
                   'amount': amount,
+                  'category': selectedCategory,
                   'date': DateTime.now().toIso8601String().split('T')[0],
                 });
 
-                // Instantly refresh math engine metrics locally
                 await _fetchDashboardData();
-
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
-
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Expense recorded successfully!'),
-                    backgroundColor: Colors.redAccent,
-                  ),
-                );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
               },
               child: const Text('Save'),
             ),
@@ -358,435 +406,389 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
     );
   }
 
+  //Sidebar
+  Widget _buildBodyContent() {
+    switch (_currentNavIndex) {
+      case 1:
+        return const ManageIncomePage();
+      case 2:
+        return const ExpenseListScreen();
+      case 3:
+        return FinancialSummaryPage(allTransactions: _transactions);
+      default:
+        return _buildMainDashboardBody();
+    }
+  }
+
+  String _getAppBarTitle() {
+    switch (_currentNavIndex) {
+      case 1:
+        return 'Manage Income';
+      case 2:
+        return 'Manage Expenses';
+      case 3:
+        return 'Financial Summary';
+      default:
+        return 'Pocket Guard Dashboard';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final currentUser = supabase.auth.currentUser;
+    final String userEmail = currentUser?.email ?? 'User';
+
     return Scaffold(
       backgroundColor: Colors.grey[100],
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1E3A8A),
+        foregroundColor: Colors.white,
+        title: Text(
+          _getAppBarTitle(),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await supabase.auth.signOut();
+              if (!mounted) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (context) => const PocketGuard()),
+                (route) => false,
+              );
+            },
+          ),
+        ],
+      ),
       drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
+        child: Column(
           children: [
-            const DrawerHeader(
-              decoration: BoxDecoration(color: Color(0xFF1E3A8A)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.account_balance_wallet,
-                    color: Colors.white,
-                    size: 50,
+            UserAccountsDrawerHeader(
+              decoration: const BoxDecoration(color: Color(0xFF1E3A8A)),
+              currentAccountPicture: const CircleAvatar(
+                backgroundColor: Colors.white,
+                child: Icon(Icons.person, color: Color(0xFF1E3A8A), size: 36),
+              ),
+              accountName: const Text(
+                'Welcome',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              accountEmail: Text(userEmail),
+            ),
+            ListTile(
+              leading: const Icon(Icons.dashboard, color: Color(0xFF1E3A8A)),
+              title: const Text(
+                'Dashboard',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              selected: _currentNavIndex == 0,
+              onTap: () {
+                setState(() => _currentNavIndex = 0);
+                Navigator.pop(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.account_balance_wallet,
+                color: Colors.green,
+              ),
+              title: const Text(
+                'Manage Income',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              selected: _currentNavIndex == 1,
+              onTap: () {
+                setState(() => _currentNavIndex = 1);
+                Navigator.pop(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.money_off, color: Colors.red),
+              title: const Text(
+                'Manage Expenses',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              selected: _currentNavIndex == 2,
+              onTap: () {
+                setState(() => _currentNavIndex = 2);
+                Navigator.pop(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.assessment, color: Colors.orange),
+              title: const Text(
+                'Financial Summary',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              selected: _currentNavIndex == 3,
+              onTap: () {
+                setState(() => _currentNavIndex = 3);
+                Navigator.pop(context);
+              },
+            ),
+            const Divider(),
+            const Spacer(),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.grey),
+              title: const Text('Sign Out'),
+              onTap: () async {
+                await supabase.auth.signOut();
+                if (!mounted) return;
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (context) => const PocketGuard()),
+                  (route) => false,
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+      body: _buildBodyContent(),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: const Color(0xFF1E3A8A),
+        child: const Icon(
+          Icons.smart_toy_outlined,
+          color: Colors.white,
+          size: 28,
+        ),
+        onPressed: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => FinancialBotScreen(
+                incomeContext: _totalIncome,
+                expenseContext: _totalExpenses,
+              ),
+            ),
+          );
+          _fetchDashboardData();
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainDashboardBody() {
+    return RefreshIndicator(
+      onRefresh: _fetchDashboardData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Card(
+                elevation: 4,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                color: const Color(0xFF1E3A8A),
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    children: [
+                      const Text(
+                        "This Month's Balance",
+                        style: TextStyle(color: Colors.white70, fontSize: 16),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'RM ${_totalBalance.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _buildSummaryItem(
+                            'Month Income',
+                            _totalIncome,
+                            Colors.greenAccent,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 40,
+                            color: Colors.white30,
+                          ),
+                          _buildSummaryItem(
+                            'Month Expenses',
+                            _totalExpenses,
+                            Colors.redAccent,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  SizedBox(height: 10),
-                  Text(
-                    'Pocket Guard',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Quick Actions',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _addIncome,
+                      icon: const Icon(Icons.add_circle, color: Colors.white),
+                      label: const Text(
+                        'Add Income',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green[700],
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _addExpense,
+                      icon: const Icon(
+                        Icons.remove_circle,
+                        color: Colors.white,
+                      ),
+                      label: const Text(
+                        'Add Expense',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red[700],
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.dashboard),
-              title: const Text('Dashboard'),
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.attach_money),
-              title: const Text('Income'),
-              onTap: () async {
-                Navigator.pop(context); // Close drawer safely
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const IncomePage()),
-                );
-                _fetchDashboardData(); // Refresh upon coming back
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.money_off),
-              title: const Text('Expenses'),
-              onTap: () async {
-                Navigator.pop(context);
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const ExpensePage()),
-                );
-                _fetchDashboardData();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.list_alt),
-              title: const Text('Expense Manager'),
-              onTap: () async {
-                Navigator.pop(context);
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ExpenseListScreen(),
+              const SizedBox(height: 28),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Recent Transactions',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                );
-                _fetchDashboardData();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.account_balance_wallet),
-              title: const Text('Manage Income Panel'),
-              onTap: () async {
-                Navigator.pop(context);
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ManageIncomePage(),
-                  ),
-                );
-                _fetchDashboardData();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.pie_chart),
-              title: const Text('Financial Summary'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => FinancialSummaryPage(
-                      totalIncome: _totalIncome,
-                      totalExpenses: _totalExpenses,
-                      balance: _totalBalance,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-      appBar: AppBar(
-        title: const Text(
-          'Pocket Guard',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        centerTitle: true,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: RefreshIndicator(
-        onRefresh:
-            _fetchDashboardData, // Pull down layout actions to force sync
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Card(
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  color: Theme.of(context).colorScheme.primary,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20.0),
-                    child: Column(
-                      children: [
-                        const Text(
-                          'Total Balance',
-                          style: TextStyle(color: Colors.white70, fontSize: 16),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const FinancialRecordPage(),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'RM ${_totalBalance.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _buildSummaryItem(
-                              'Income',
-                              _totalIncome,
-                              Colors.greenAccent,
-                            ),
-                            Container(
-                              width: 1,
-                              height: 40,
-                              color: Colors.white30,
-                            ),
-                            _buildSummaryItem(
-                              'Expenses',
-                              _totalExpenses,
-                              Colors.redAccent,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                      );
+                    },
+                    child: const Text('See All'),
                   ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 24),
-                Card(
-                  elevation: 3,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Financial Breakdown',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                child: Row(
+                  children: [
+                    _buildFilterButton('All', 0),
+                    _buildFilterButton('Income', 1),
+                    _buildFilterButton('Expenses', 2),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _isDashboardLoading
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24.0),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : _getFilteredTransactions().isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24.0),
+                      child: Center(
+                        child: Text(
+                          'No records found for this filter.',
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _getFilteredTransactions().length > 5
+                          ? 5
+                          : _getFilteredTransactions().length,
+                      itemBuilder: (context, index) {
+                        final tx = _getFilteredTransactions()[index];
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 6),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Total Income'),
-                            Text(
-                              'RM ${_totalIncome.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                color: Colors.green,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Total Expenses'),
-                            Text(
-                              'RM ${_totalExpenses.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                color: Colors.red,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Savings Rate'),
-                            Text(
-                              '${_savingsRate.toStringAsFixed(1)}%',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Financial Status'),
-                            Text(
-                              _financialStatus,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: _financialStatus == 'Excellent'
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: tx['isIncome']
+                                  ? Colors.green[50]
+                                  : Colors.red[50],
+                              child: Icon(
+                                tx['isIncome']
+                                    ? Icons.arrow_downward
+                                    : Icons.arrow_upward,
+                                color: tx['isIncome']
                                     ? Colors.green
-                                    : _financialStatus == 'Good'
-                                    ? Colors.blue
-                                    : _financialStatus == 'Average'
-                                    ? Colors.orange
                                     : Colors.red,
                               ),
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Quick Actions',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _addIncome,
-                        icon: const Icon(Icons.add_circle, color: Colors.white),
-                        label: const Text(
-                          'Add Income',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                            title: Text(
+                              tx['title'],
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            subtitle: Text(tx['date']),
+                            trailing: Text(
+                              '${tx['isIncome'] ? '+' : '-'}RM ${tx['amount'].toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: tx['isIncome']
+                                    ? Colors.green[700]
+                                    : Colors.red[700],
+                              ),
+                            ),
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green[700],
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _addExpense,
-                        icon: const Icon(
-                          Icons.remove_circle,
-                          color: Colors.white,
-                        ),
-                        label: const Text(
-                          'Add Expense',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.red[700],
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-
-                // --- INSERT INTERACTIVE FILTER MATRIX HERE ---
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE2E8F0),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.all(4),
-                  child: Row(
-                    children: [
-                      _buildFilterButton('All Items', 0),
-                      _buildFilterButton('Income', 1),
-                      _buildFilterButton('Expenses', 2),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Recent Transactions',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const FinancialRecordPage(),
-                          ),
-                        ); // Refresh dashboard data when coming back
+                        );
                       },
-                      child: const Text('See All'),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _isDashboardLoading
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24.0),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    : _getFilteredTransactions().isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24.0),
-                        child: Center(
-                          child: Text(
-                            'No records found for this filter.',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        // Updates count dynamically based on the filter
-                        itemCount: _getFilteredTransactions().length,
-                        itemBuilder: (context, index) {
-                          // Uses filtered items list dynamically
-                          final tx = _getFilteredTransactions()[index];
-                          return Card(
-                            margin: const EdgeInsets.symmetric(vertical: 6),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: tx['isIncome']
-                                    ? Colors.green[50]
-                                    : Colors.red[50],
-                                child: Icon(
-                                  tx['isIncome']
-                                      ? Icons.arrow_downward
-                                      : Icons.arrow_upward,
-                                  color: tx['isIncome']
-                                      ? Colors.green
-                                      : Colors.red,
-                                ),
-                              ),
-                              title: Text(
-                                tx['title'],
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text(tx['date']),
-                              trailing: Text(
-                                '${tx['isIncome'] ? '+' : '-'}RM ${tx['amount'].toStringAsFixed(2)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  color: tx['isIncome']
-                                      ? Colors.green[700]
-                                      : Colors.red[700],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  // --- ADD THESE TWO HELPER METHODS AT THE BOTTOM OF YOUR STATE CLASS ---
   Widget _buildFilterButton(String text, int targetIndex) {
     final bool isSelected = _selectedFilterIndex == targetIndex;
     return Expanded(
@@ -850,327 +852,6 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
           ),
         ),
       ],
-    );
-  }
-} // =========================================================================
-
-// Original ManageIncomePage entirely intact below here
-// =========================================================================
-class ManageIncomePage extends StatefulWidget {
-  const ManageIncomePage({super.key});
-
-  @override
-  State<ManageIncomePage> createState() => _ManageIncomePageState();
-}
-
-class _ManageIncomePageState extends State<ManageIncomePage> {
-  final supabase = Supabase.instance.client;
-  List<Map<String, dynamic>> incomeList = [];
-  bool isLoading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    fetchIncome();
-  }
-
-  Future<void> fetchIncome() async {
-    setState(() {
-      isLoading = true;
-    });
-    try {
-      final response = await supabase
-          .from('income')
-          .select()
-          .order('created_at', ascending: false);
-      setState(() {
-        incomeList = List<Map<String, dynamic>>.from(response);
-        isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        isLoading = false;
-      });
-    }
-  }
-
-  Future<void> createIncome(String source, double amount) async {
-    await supabase.from('income').insert({
-      'source': source,
-      'amount': amount,
-      'date': DateTime.now().toIso8601String().split('T')[0],
-    });
-    await fetchIncome();
-  }
-
-  Future<void> updateIncome(int id, String source, double amount) async {
-    await supabase
-        .from('income')
-        .update({'source': source, 'amount': amount})
-        .eq('id', id);
-    await fetchIncome();
-  }
-
-  Future<void> deleteIncome(int id) async {
-    await supabase.from('income').delete().eq('id', id);
-    await fetchIncome();
-  }
-
-  void showIncomeForm({Map<String, dynamic>? income}) {
-    final sourceController = TextEditingController(
-      text: income == null ? '' : income['source'].toString(),
-    );
-    final amountController = TextEditingController(
-      text: income == null ? '' : income['amount'].toString(),
-    );
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(income == null ? 'Create Income' : 'Update Income'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: sourceController,
-                decoration: const InputDecoration(
-                  labelText: 'Income Source',
-                  hintText: 'Example: Salary',
-                ),
-              ),
-              TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Amount',
-                  hintText: 'Example: 3000',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final source = sourceController.text.trim();
-                final amount = double.tryParse(amountController.text.trim());
-
-                if (source.isEmpty || amount == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter valid income details'),
-                      backgroundColor: Colors.redAccent,
-                    ),
-                  );
-                  return;
-                }
-
-                if (income == null) {
-                  await createIncome(source, amount);
-                } else {
-                  await updateIncome(income['id'], source, amount);
-                }
-
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      income == null
-                          ? 'Income created successfully!'
-                          : 'Income updated successfully!',
-                    ),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              },
-              child: Text(income == null ? 'Save' : 'Update'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void confirmDelete(Map<String, dynamic> income) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Delete Income'),
-          content: Text(
-            'Are you sure you want to delete "${income['source']}"?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              onPressed: () async {
-                await deleteIncome(income['id']);
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Income deleted successfully!'),
-                    backgroundColor: Colors.redAccent,
-                  ),
-                );
-              },
-              child: const Text(
-                'Delete',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  double get totalIncome {
-    return incomeList.fold(0.0, (sum, income) {
-      return sum + double.parse(income['amount'].toString());
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey[100],
-      appBar: AppBar(
-        title: const Text(
-          'Manage Income',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        centerTitle: true,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showIncomeForm(),
-        backgroundColor: Colors.green[700],
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text(
-          'Add Income',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              color: Theme.of(context).colorScheme.primary,
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Total Income',
-                      style: TextStyle(color: Colors.white70, fontSize: 16),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'RM ${totalIncome.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        color: Colors.greenAccent,
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Expanded(
-              child: isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : incomeList.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No income records found.',
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: incomeList.length,
-                      itemBuilder: (context, index) {
-                        final income = incomeList[index];
-                        final amount = double.parse(
-                          income['amount'].toString(),
-                        );
-                        return Card(
-                          margin: const EdgeInsets.symmetric(vertical: 6),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: Colors.green[50],
-                              child: const Icon(
-                                Icons.arrow_downward,
-                                color: Colors.green,
-                              ),
-                            ),
-                            title: Text(
-                              income['source'].toString(),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            subtitle: Text('Date: ${income['date']}'),
-                            trailing: Wrap(
-                              spacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  'RM ${amount.toStringAsFixed(2)}',
-                                  style: TextStyle(
-                                    color: Colors.green[700],
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.edit,
-                                    color: Colors.blue,
-                                  ),
-                                  onPressed: () =>
-                                      showIncomeForm(income: income),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete,
-                                    color: Colors.red,
-                                  ),
-                                  onPressed: () => confirmDelete(income),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
