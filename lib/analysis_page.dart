@@ -31,8 +31,8 @@ class _AnalysisPageState extends State<AnalysisPage> {
     });
 
     try {
-      const apiKey = 'AQ.Ab8RN6JE1Q4Q4Fjt2xc36aDHJzu7jMyp2URA86fppC7fmQ8-zQ';
-      final model = GenerativeModel(model: 'gemini-3.5-flash', apiKey: apiKey);
+      const apiKey = 'AQ.Ab8RN6L0wtoGUji3XmXNCNKGJ6GyqKEh0Cmw9rckw1s0tkJocQ';
+      final model = GenerativeModel(model: 'gemini-2.5-flash', apiKey: apiKey);
       String transactionSummary = widget.transactions
           .map((tx) {
             return "- ${tx['title']}: RM ${tx['amount']} (${tx['isIncome'] == true ? 'Income' : 'Expense'})";

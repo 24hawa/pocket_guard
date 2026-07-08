@@ -10,8 +10,8 @@ class FinancialBotService {
     required double currentMonthExpenses,
   }) {
     const apiKey = String.fromEnvironment(
-      'Gemini API Key',
-      defaultValue: 'AQ.Ab8RN6JE1Q4Q4Fjt2xc36aDHJzu7jMyp2URA86fppC7fmQ8-zQ',
+      'Pocket Guard API',
+      defaultValue: 'AQ.Ab8RN6L0wtoGUji3XmXNCNKGJ6GyqKEh0Cmw9rckw1s0tkJocQ',
     );
 
     final netSavings = currentMonthIncome - currentMonthExpenses;
@@ -20,7 +20,7 @@ class FinancialBotService {
         : 0.0;
 
     _model = GenerativeModel(
-      model: 'gemini-3.5-flash',
+      model: 'gemini-2.5-flash',
       apiKey: apiKey,
       systemInstruction: Content.system(
         "You are 'NonaBot Smart Financial Advirsor', a data-driven personal finance AI assistant embedded inside the user's money tracking app. "
