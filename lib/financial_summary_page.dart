@@ -70,15 +70,6 @@ class _FinancialSummaryPageState extends State<FinancialSummaryPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1E3A8A),
-        foregroundColor: Colors.white,
-        title: const Text(
-          "Financial Summary",
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-      ),
       body: Column(
         children: [
           Container(

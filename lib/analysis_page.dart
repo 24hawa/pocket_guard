@@ -39,8 +39,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
           })
           .join("\n");
 
-      final prompt =
-          """
+      final prompt = """
       You are the AI Advisor for 'Pocket Guard', a financial tracker app. 
       Analyze the following user transactions:
       $transactionSummary
@@ -71,89 +70,117 @@ class _AnalysisPageState extends State<AnalysisPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
       appBar: AppBar(
-        title: const Text(
-          'AI Financial Guard',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: const Color(0xFF1E3A8A),
-        foregroundColor: Colors.white,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        // 🛡️ Added official guard icon next to the title text
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Card(
-              elevation: 0,
-              color: const Color(0xFFEBF3FF),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Text(
-                  "Total items to analyze: ${widget.transactions.length} records.",
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E3A8A),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            Expanded(
-              child: Card(
-                color: Colors.white,
-                elevation: 2,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : MarkdownBody(
-                          data: _aiAdvice,
-                          styleSheet: MarkdownStyleSheet(
-                            p: const TextStyle(
-                              fontSize: 15,
-                              height: 1.6,
-                              color: Colors.black87,
-                            ),
-                            listBullet: const TextStyle(
-                              fontSize: 16,
-                              color: Color(0xFF1E3A8A),
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            ElevatedButton.icon(
-              onPressed: _isLoading ? null : _fetchAIAnalysis,
-              icon: const Icon(Icons.psychology, color: Colors.white),
-              label: const Text(
-                'Generate AI Insights',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E3A8A),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
+            Icon(Icons.shield, color: Colors.white, size: 24),
+            SizedBox(width: 8),
+            Text(
+              'AI Financial Guard',
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ],
         ),
+        backgroundColor: const Color(0xFF1E3A8A),
+        foregroundColor: Colors.white,
+        centerTitle: true,
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // Ensures responsive constraints across web, tablet, or phone screens
+          final double maxContentWidth = constraints.maxWidth > 600 ? 550 : constraints.maxWidth;
+
+          return Center(
+            child: SizedBox(
+              width: maxContentWidth,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Item Counter Header Badge
+                    Card(
+                      elevation: 0,
+                      color: const Color(0xFFEBF3FF),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14.0, horizontal: 16.0),
+                        child: Text(
+                          "Total items to analyze: ${widget.transactions.length} records.",
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E3A8A),
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 🪄 Auto-Resizing Content Container Wrapper
+                    Card(
+                      color: Colors.white,
+                      elevation: 1,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20.0),
+                        child: _isLoading
+                            ? const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 40.0),
+                                child: Center(child: CircularProgressIndicator()),
+                              )
+                            : MarkdownBody(
+                                data: _aiAdvice,
+                                shrinkWrap: true, // Tells Markdown to wrap cleanly to content size
+                                styleSheet: MarkdownStyleSheet(
+                                  p: const TextStyle(
+                                    fontSize: 15,
+                                    height: 1.6,
+                                    color: Colors.black87,
+                                  ),
+                                  listBullet: const TextStyle(
+                                    fontSize: 16,
+                                    color: Color(0xFF1E3A8A),
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Primary Action Button
+                    ElevatedButton.icon(
+                      onPressed: _isLoading ? null : _fetchAIAnalysis,
+                      icon: const Icon(Icons.psychology, color: Colors.white),
+                      label: const Text(
+                        'Generate AI Insights',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1E3A8A),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

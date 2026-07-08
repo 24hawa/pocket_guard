@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 
 class FinancialBotService {
@@ -98,7 +97,7 @@ class _FinancialBotScreenState extends State<FinancialBotScreen> {
     _messages.add(
       ChatBubble(
         text:
-            "Hi there! I'm WealthWise. Looking at your records this month, you've earned RM ${widget.incomeContext.toStringAsFixed(2)} and spent RM ${widget.expenseContext.toStringAsFixed(2)}, leaving you with a balance of RM ${balance.toStringAsFixed(2)}. How can I help you optimize your money today?",
+            "Hi there! I'm Nona. Looking at your records this month, you've earned RM ${widget.incomeContext.toStringAsFixed(2)} and spent RM ${widget.expenseContext.toStringAsFixed(2)}, leaving you with a balance of RM ${balance.toStringAsFixed(2)}. How can I help you optimize your money today?",
         isUser: false,
         timestamp: DateTime.now(),
       ),

@@ -102,7 +102,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 Text(
                   _isSignUp
                       ? 'Create an account to start tracking'
-                      : 'Securely log into your wallet',
+                      : 'Securely Protect Your Wallet',
                   style: const TextStyle(color: Colors.white70, fontSize: 14),
                 ),
                 const SizedBox(height: 32),

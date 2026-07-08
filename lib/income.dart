@@ -104,7 +104,12 @@ class _ManageIncomePageState extends State<ManageIncomePage> {
   }
 
   Future<void> _updateIncome(Income income) async {
-    await supabase.from('income').update(income.toJson()).eq('id', income.id);
+    final Map<String, dynamic> updateData = income.toJson();
+
+    updateData.remove('id');
+
+    await supabase.from('income').update(updateData).eq('id', income.id);
+
     await _fetchIncomeRecords();
   }
 
@@ -165,7 +170,10 @@ class _ManageIncomePageState extends State<ManageIncomePage> {
         onDelete: () async {
           await _deleteIncome(income.id);
           if (mounted) Navigator.pop(context);
-          _showSnackBar('${income.source} removed', Colors.redAccent);
+          _showSnackBar(
+            '${income.source} successfully deleted!',
+            Colors.redAccent,
+          );
         },
         onEdit: () {
           Navigator.pop(context);
@@ -187,39 +195,24 @@ class _ManageIncomePageState extends State<ManageIncomePage> {
     }).toList();
 
     final List<String> months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
+      "January",
+      "February",
+      "March",
+      "April",
       "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
     ];
     final monthLabel =
         "${months[_selectedFilterDate.month - 1]} ${_selectedFilterDate.year}";
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1E3A8A),
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Manage Income',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _fetchIncomeRecords,
-          ),
-        ],
-      ),
       body: Column(
         children: [
           Container(
@@ -323,7 +316,7 @@ class _ManageIncomePageState extends State<ManageIncomePage> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF1E3A8A),
+        backgroundColor: const Color.fromARGB(255, 31, 148, 47),
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('Add Income'),
@@ -369,7 +362,7 @@ class _MonthlySummaryBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '$monthName Total Income',
+            'Total Income ($monthName)',
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           Text(
@@ -396,24 +389,20 @@ class _CategoryFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final categories = ['All', ...kIncomeCategories];
     return SizedBox(
-      height: 44,
-      child: ListView.separated(
+      height: 50,
+      child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         itemCount: categories.length,
-        separatorBuilder: (_, i) => const SizedBox(width: 6),
-        itemBuilder: (_, i) {
-          final cat = categories[i];
-          final isSelected = cat == selected;
-          return ChoiceChip(
-            label: Text(cat),
-            selected: isSelected,
-            selectedColor: const Color(0xFF1E3A8A),
-            labelStyle: TextStyle(
-              color: isSelected ? Colors.white : Colors.black87,
-              fontSize: 12,
+        itemBuilder: (context, index) {
+          final cat = categories[index];
+          final isSel = cat == selected;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+            child: ChoiceChip(
+              label: Text(cat),
+              selected: isSel,
+              onSelected: (_) => onSelected(cat),
             ),
-            onSelected: (_) => onSelected(cat),
           );
         },
       ),
@@ -426,23 +415,6 @@ class _IncomeCardRow extends StatelessWidget {
   final VoidCallback onTap;
 
   const _IncomeCardRow({required this.income, required this.onTap});
-
-  String _emoji(String category) {
-    switch (category) {
-      case 'Salary':
-        return '💼';
-      case 'Freelance':
-        return '💻';
-      case 'Investments':
-        return '📈';
-      case 'Business':
-        return '🏪';
-      case 'Gifts':
-        return '🎁';
-      default:
-        return '💵';
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -477,6 +449,23 @@ class _IncomeCardRow extends StatelessWidget {
   }
 }
 
+String _emoji(String category) {
+  switch (category.trim()) {
+    case 'Salary':
+      return '💼';
+    case 'Freelance':
+      return '💻';
+    case 'Investments':
+      return '📈';
+    case 'Business':
+      return '🏪';
+    case 'Gifts':
+      return '🎁';
+    default:
+      return '💵';
+  }
+}
+
 class _IncomeDetailModal extends StatelessWidget {
   final Income income;
   final VoidCallback onDelete;
@@ -507,6 +496,19 @@ class _IncomeDetailModal extends StatelessWidget {
             ),
             child: Column(
               children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: Colors.white.withValues(
+                    alpha: 0.2,
+                  ), // Subtle transparent background
+                  child: Text(
+                    _emoji(
+                      income.category,
+                    ), // 👈 Calls the emoji function below
+                    style: const TextStyle(fontSize: 26),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Text(
                   income.source,
                   style: const TextStyle(
@@ -589,7 +591,7 @@ class _IncomeDetailModal extends StatelessWidget {
                     showDialog(
                       context: context,
                       builder: (ctx) => AlertDialog(
-                        title: const Text('Delete Income Record'),
+                        title: const Text('Delete Record'),
                         content: Text('Delete "${income.source}" entries?'),
                         actions: [
                           TextButton(
@@ -700,6 +702,7 @@ class _AddEditIncomeModalState extends State<_AddEditIncomeModal> {
             children: [
               Text(
                 widget.income == null ? 'Add Income' : 'Edit Income',
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -709,7 +712,7 @@ class _AddEditIncomeModalState extends State<_AddEditIncomeModal> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _sourceController,
-                decoration: _inputDeco('Income Source (e.g. Monthly Salary)'),
+                decoration: _inputDeco('Source (e.g. Part Time Work)'),
                 validator: (v) => (v == null || v.trim().isEmpty)
                     ? 'Source description is required'
                     : null,
@@ -717,7 +720,7 @@ class _AddEditIncomeModalState extends State<_AddEditIncomeModal> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _amountController,
-                decoration: _inputDeco('Amount Received (RM)'),
+                decoration: _inputDeco('Amount (RM)'),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -769,11 +772,6 @@ class _AddEditIncomeModalState extends State<_AddEditIncomeModal> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _noteController,
-                decoration: _inputDeco('Note Remarks (Optional)'),
-                maxLines: 2,
-              ),
               const SizedBox(height: 20),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(

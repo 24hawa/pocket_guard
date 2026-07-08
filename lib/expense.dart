@@ -122,12 +122,17 @@ class ExpenseService {
   }
 
   Future<Expense> updateExpense(Expense expense) async {
+    final Map<String, dynamic> updateData = expense.toJson();
+
+    updateData.remove('id');
+
     final response = await _client
         .from(_table)
-        .update(expense.toJson())
+        .update(updateData)
         .eq('id', expense.id)
         .select()
         .single();
+
     return Expense.fromJson(response);
   }
 
@@ -241,6 +246,65 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
     });
   }
 
+  void _showSnackBar(String message, Color bgColor) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message), backgroundColor: bgColor));
+  }
+
+  void _openAddEditForm({Expense? existingExpense}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFFF5F6FA),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _AddEditExpenseModal(
+        expense: existingExpense,
+        onSave: (expense) async {
+          final provider = context.read<ExpenseProvider>();
+          if (existingExpense == null) {
+            final success = await provider.addExpense(expense);
+            if (success) _showSnackBar('Expense added!', Colors.green);
+          } else {
+            final success = await provider.updateExpense(expense);
+            if (success) _showSnackBar('Expense updated!', Colors.green);
+          }
+        },
+      ),
+    );
+  }
+
+  void _openDetailView(Expense expense) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFFF5F6FA),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _ExpenseDetailModal(
+        expense: expense,
+        onDelete: () async {
+          final provider = context.read<ExpenseProvider>();
+          final success = await provider.deleteExpense(expense.id);
+          if (success && mounted) {
+            Navigator.pop(context);
+            _showSnackBar(
+              '${expense.title} successfully deleted!',
+              Colors.redAccent,
+            );
+          }
+        },
+        onEdit: () {
+          Navigator.pop(context);
+          _openAddEditForm(existingExpense: expense);
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ExpenseProvider>();
@@ -255,18 +319,18 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
     }).toList();
 
     final List<String> months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
+      "January",
+      "February",
+      "March",
+      "April",
       "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
     ];
     final monthLabel =
         "${months[_selectedFilterDate.month - 1]} ${_selectedFilterDate.year}";
@@ -274,21 +338,6 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1E3A8A),
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Manage Expenses',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => provider.fetchExpenses(),
-          ),
-        ],
-      ),
       body: Column(
         children: [
           Container(
@@ -361,12 +410,11 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF1E3A8A),
+        backgroundColor: const Color.fromARGB(255, 196, 57, 42),
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('Add Expenses'),
-        onPressed: () =>
-            _openPlaceholderScreen('Add/Edit Expense Screen Placeholder'),
+        onPressed: () => _openAddEditForm(),
       ),
     );
   }
@@ -466,15 +514,9 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                 );
               }
             },
-            child: Card(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: ListTile(
-                title: Text(expense.title),
-                subtitle: Text(expense.category),
-                trailing: Text('RM ${expense.amount.toStringAsFixed(2)}'),
-                onTap: () =>
-                    _openPlaceholderScreen('Expense Detail Screen Placeholder'),
-              ),
+            child: ExpenseCard(
+              expense: expense,
+              onTap: () => _openDetailView(expense),
             ),
           );
         },
@@ -501,18 +543,6 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
       ),
     );
   }
-
-  void _openPlaceholderScreen(String title) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(title)),
-          body: Center(child: Text(title)),
-        ),
-      ),
-    );
-  }
 }
 
 class _MonthlySummaryBanner extends StatelessWidget {
@@ -523,6 +553,21 @@ class _MonthlySummaryBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final List<String> fullMonths = [
+      "",
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
     return Container(
       width: double.infinity,
       color: const Color(0xFF1E3A8A),
@@ -531,7 +576,7 @@ class _MonthlySummaryBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Total Expenses (Month ${targetDate.month})',
+            'Total Expenses (${fullMonths[targetDate.month]})',
             style: const TextStyle(color: Colors.white70),
           ),
           Text(
@@ -623,6 +668,283 @@ class ExpenseCard extends StatelessWidget {
   }
 }
 
+class _ExpenseDetailModal extends StatelessWidget {
+  final Expense expense;
+  final VoidCallback onDelete;
+  final VoidCallback onEdit;
+
+  const _ExpenseDetailModal({
+    required this.expense,
+    required this.onDelete,
+    required this.onEdit,
+  });
+
+  String _formatDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _AmountHeroCard(expense: expense),
+          const SizedBox(height: 16),
+          _DetailCard(
+            children: [
+              _DetailRow(
+                icon: Icons.category_outlined,
+                label: 'Category',
+                value: expense.category,
+              ),
+              const Divider(),
+              _DetailRow(
+                icon: Icons.calendar_today_outlined,
+                label: 'Transaction Date',
+                value: _formatDate(expense.date),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.edit),
+                  label: const Text('Edit'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF1B5E20),
+                    side: const BorderSide(color: Color(0xFF1B5E20)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: onEdit,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Delete'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () {
+                    showDialog(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Delete Record'),
+                        content: Text(
+                          'Delete "${expense.title}" transaction record?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              onDelete();
+                            },
+                            child: const Text(
+                              'Delete',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: MediaQuery.of(context).viewInsets.bottom + 10),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddEditExpenseModal extends StatefulWidget {
+  final Expense? expense;
+  final Function(Expense) onSave;
+
+  const _AddEditExpenseModal({this.expense, required this.onSave});
+
+  @override
+  State<_AddEditExpenseModal> createState() => _AddEditExpenseModalState();
+}
+
+class _AddEditExpenseModalState extends State<_AddEditExpenseModal> {
+  final _formKey = GlobalKey<FormState>();
+  late TextEditingController _titleController;
+  late TextEditingController _amountController;
+  late TextEditingController _noteController;
+  late String _selectedCategory;
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.expense;
+    _titleController = TextEditingController(text: e?.title ?? '');
+    _amountController = TextEditingController(
+      text: e != null ? e.amount.toStringAsFixed(2) : '',
+    );
+    _noteController = TextEditingController(text: e?.note ?? '');
+    _selectedCategory = e?.category ?? kExpenseCategories.first;
+    _selectedDate = e?.date ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        top: 20,
+        left: 20,
+        right: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.expense == null ? 'Add Expense' : 'Edit Expense',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _titleController,
+                decoration: _inputDeco('Expense Title (e.g. KFC)'),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Expenses title is required'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _amountController,
+                decoration: _inputDeco('Amount (RM)'),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                ],
+                validator: (v) =>
+                    (v == null ||
+                        double.tryParse(v) == null ||
+                        double.parse(v) <= 0)
+                    ? 'Enter a valid positive amount'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _selectedCategory,
+                decoration: _inputDeco('Category Classification'),
+                items: kExpenseCategories
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedCategory = v!),
+              ),
+              const SizedBox(height: 12),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _selectedDate,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now(),
+                  );
+                  if (picked != null) setState(() => _selectedDate = picked);
+                },
+                child: InputDecorator(
+                  decoration: _inputDeco('Date Paid'),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                      ),
+                      const Icon(
+                        Icons.calendar_today,
+                        size: 18,
+                        color: Colors.grey,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color.fromARGB(255, 218, 62, 62),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: () {
+                  if (!_formKey.currentState!.validate()) return;
+                  final expense = Expense(
+                    id: widget.expense?.id,
+                    title: _titleController.text.trim(),
+                    amount: double.parse(_amountController.text.trim()),
+                    category: _selectedCategory,
+                    note: _noteController.text.trim().isEmpty
+                        ? null
+                        : _noteController.text.trim(),
+                    date: _selectedDate,
+                  );
+                  widget.onSave(expense);
+                  Navigator.pop(context);
+                },
+                child: const Text(
+                  'Save',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _inputDeco(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    );
+  }
+}
+
 class _AmountHeroCard extends StatelessWidget {
   final Expense expense;
   const _AmountHeroCard({required this.expense});
@@ -633,7 +955,7 @@ class _AmountHeroCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E3A8A),
+        color: const Color.fromARGB(255, 189, 48, 48),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(

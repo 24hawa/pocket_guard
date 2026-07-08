@@ -541,7 +541,6 @@ class _FinancialRecordPageState extends State<FinancialRecordPage> {
                   : const Color(0xFFFEE2E2),
               child: Icon(
                 item.isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-                size: 14,
                 color: item.isIncome ? Colors.green : Colors.red,
               ),
             ),
@@ -554,7 +553,7 @@ class _FinancialRecordPageState extends State<FinancialRecordPage> {
               style: const TextStyle(fontSize: 11),
             ),
             trailing: Text(
-              '${item.isIncome ? '+' : '-'}\$${item.amount.toStringAsFixed(2)}',
+              '${item.isIncome ? '+' : '-'}RM${item.amount.toStringAsFixed(2)}',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: item.isIncome ? Colors.green[700] : Colors.red[700],

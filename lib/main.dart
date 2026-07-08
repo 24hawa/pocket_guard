@@ -6,8 +6,10 @@ import 'financial_bot.dart';
 import 'income.dart';
 import 'expense.dart';
 import 'financial_summary_page.dart';
-import 'analysis_page.dart';
 import 'financial_record.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 
 // Database setup
 Future<void> main() async {
@@ -95,6 +97,64 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
   void initState() {
     super.initState();
     _fetchDashboardData();
+  }
+
+  Future<void> _pickProfileImage() async {
+    final ImagePicker picker = ImagePicker();
+
+    try {
+      final XFile? image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 400,
+        maxHeight: 400,
+        imageQuality: 75,
+      );
+
+      if (image == null) return;
+
+      _showSnackBar('Uploading profile picture...', const Color(0xFF1E3A8A));
+
+      final supabaseClient = Supabase.instance.client;
+      final currentUser = supabaseClient.auth.currentUser;
+
+      if (currentUser == null) {
+        _showSnackBar('Error: User not logged in', Colors.red);
+        return;
+      }
+
+      final String userId = currentUser.id;
+      final String fileExtension = image.name
+          .split('.')
+          .last; 
+      final String fileName = 'profile_$userId.$fileExtension';
+
+      final Uint8List imageBytes = await image.readAsBytes();
+
+      await supabaseClient.storage
+          .from('avatars')
+          .uploadBinary(
+            fileName,
+            imageBytes,
+            fileOptions: FileOptions(
+              upsert: true,
+              contentType: 'image/$fileExtension', 
+            ),
+          );
+
+      final String publicUrl = supabaseClient.storage
+          .from('avatars')
+          .getPublicUrl(fileName);
+
+      await supabaseClient.auth.updateUser(
+        UserAttributes(data: {'avatar_url': publicUrl}),
+      );
+
+      setState(() {});
+      _showSnackBar('Profile updated successfully!', Colors.green);
+    } catch (error) {
+      debugPrint("Supabase Storage Upload Error Trace: $error");
+      _showSnackBar('Upload failed. Check SQL policies.', Colors.redAccent);
+    }
   }
 
   Future<void> _fetchDashboardData() async {
@@ -217,99 +277,144 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
     }
   }
 
-  void _addIncome() {
-    final sourceController = TextEditingController();
-    final amountController = TextEditingController();
+ void _addIncome() {
+  final sourceController = TextEditingController();
+  final amountController = TextEditingController();
 
-    final List<String> categories = [
-      'Salary',
-      'Side Jobs',
-      'Allowances',
-      'Investments',
-      'Others',
-    ];
-    String selectedCategory = categories.first;
+  final List<String> categories = [
+    'Salary',
+    'Freelance',
+    'Investments',
+    'Business',
+    'Gifts',
+    'Others',
+  ];
+  String selectedCategory = categories.first;
 
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Add Income'),
-          content: StatefulBuilder(
-            builder: (BuildContext context, StateSetter setDialogState) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    value: selectedCategory,
-                    decoration: const InputDecoration(labelText: 'Category'),
-                    items: categories.map((String category) {
-                      return DropdownMenuItem<String>(
-                        value: category,
-                        child: Text(category),
-                      );
-                    }).toList(),
-                    onChanged: (String? newValue) {
-                      if (newValue != null) {
-                        setDialogState(() {
-                          selectedCategory = newValue;
-                        });
-                      }
-                    },
+  showDialog(
+    context: context,
+    builder: (dialogContext) {
+      String? sourceError;
+      String? amountError;
+
+      return AlertDialog(
+        title: const Text('Add Income'),
+        content: StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: selectedCategory,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: categories.map((String category) {
+                    return DropdownMenuItem<String>(
+                      value: category,
+                      child: Text(category),
+                    );
+                  }).toList(),
+                  onChanged: (String? newValue) {
+                    if (newValue != null) {
+                      setDialogState(() {
+                        selectedCategory = newValue;
+                      });
+                    }
+                  },
+                ),
+                TextField(
+                  controller: sourceController,
+                  decoration: InputDecoration(
+                    labelText: 'Source',
+                    hintText: 'Example: Foodpanda',
+                    errorText: sourceError, // Displays red warning text
                   ),
-                  TextField(
-                    controller: sourceController,
-                    decoration: const InputDecoration(
-                      labelText: 'Income Source',
-                      hintText: 'Example: Salary',
-                    ),
+                  onChanged: (_) {
+                    if (sourceError != null) {
+                      setDialogState(() => sourceError = null);
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Amount (RM)',
+                    hintText: 'Example: 3000',
+                    errorText: amountError, // Displays red warning text
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      hintText: 'Example: 3000',
-                    ),
-                  ),
-                ],
+                  onChanged: (_) {
+                    if (amountError != null) {
+                      setDialogState(() => amountError = null);
+                    }
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          // 🟢 WE NEED TO WRAP THE SAVE BUTTON WITH STATEFULBUILDER TOO
+          // So it can access the 'setDialogState' function!
+          StatefulBuilder(
+            builder: (context, setDialogState) {
+              return ElevatedButton(
+                onPressed: () async {
+                  final source = sourceController.text.trim();
+                  final amountText = amountController.text.trim();
+                  final amount = double.tryParse(amountText);
+
+                  bool hasError = false;
+
+                  // 🟢 Wrap modifications in setDialogState so the warning updates immediately!
+                  setDialogState(() {
+                    if (source.isEmpty) {
+                      sourceError = 'Please enter a source';
+                      hasError = true;
+                    } else {
+                      sourceError = null;
+                    }
+
+                    if (amountText.isEmpty) {
+                      amountError = 'Please enter an amount';
+                      hasError = true;
+                    } else if (amount == null) {
+                      amountError = 'Please enter a valid number';
+                      hasError = true;
+                    } else {
+                      amountError = null;
+                    }
+                  });
+
+                  if (hasError) return;
+
+                  final currentUser = supabase.auth.currentUser;
+                  if (currentUser == null) return;
+
+                  await supabase.from('income').insert({
+                    'user_id': currentUser.id,
+                    'source': source,
+                    'amount': amount,
+                    'category': selectedCategory,
+                    'date': DateTime.now().toIso8601String().split('T')[0],
+                  });
+
+                  await _fetchDashboardData();
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                },
+                child: const Text('Save'),
               );
             },
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final source = sourceController.text.trim();
-                final amount = double.tryParse(amountController.text.trim());
-
-                if (source.isEmpty || amount == null) return;
-
-                final currentUser = supabase.auth.currentUser;
-                if (currentUser == null) return;
-
-                await supabase.from('income').insert({
-                  'user_id': currentUser.id,
-                  'source': source,
-                  'amount': amount,
-                  'category': selectedCategory,
-                  'date': DateTime.now().toIso8601String().split('T')[0],
-                });
-
-                await _fetchDashboardData();
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-  }
+        ],
+      );
+    },
+  );
+}
 
   void _addExpense() {
     final titleController = TextEditingController();
@@ -317,93 +422,130 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
 
     final List<String> categories = [
       'Food',
-      'Transport',
-      'Housing',
-      'Utilities',
-      'Shopping',
-      'Others',
+  'Transport',
+  'Shopping',
+  'Entertainment',
+  'Health',
+  'Education',
+  'Utilities',
+  'Others',
     ];
     String selectedCategory = categories.first;
 
     showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Add Expense'),
-          content: StatefulBuilder(
-            builder: (BuildContext context, StateSetter setDialogState) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    value: selectedCategory,
-                    decoration: const InputDecoration(labelText: 'Category'),
-                    items: categories.map((String category) {
-                      return DropdownMenuItem<String>(
-                        value: category,
-                        child: Text(category),
-                      );
-                    }).toList(),
-                    onChanged: (String? newValue) {
-                      if (newValue != null) {
-                        setDialogState(() {
-                          selectedCategory = newValue;
-                        });
-                      }
-                    },
-                  ),
-                  TextField(
-                    controller: titleController,
-                    decoration: const InputDecoration(
-                      labelText: 'Remark',
-                      hintText: 'Example: Groceries',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      hintText: 'Example: 15.50',
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final title = titleController.text.trim();
-                final amount = double.tryParse(amountController.text.trim());
+  context: context,
+  builder: (dialogContext) {
+    String? titleError;
+    String? amountError;
 
-                if (title.isEmpty || amount == null) return;
+    return AlertDialog(
+      title: const Text('Add Expense'),
+      content: StatefulBuilder(
+        builder: (BuildContext context, StateSetter setDialogState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: selectedCategory,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: categories.map((String category) {
+                  return DropdownMenuItem<String>(
+                    value: category,
+                    child: Text(category),
+                  );
+                }).toList(),
+                onChanged: (String? newValue) {
+                  if (newValue != null) {
+                    setDialogState(() {
+                      selectedCategory = newValue;
+                    });
+                  }
+                },
+              ),
+              TextField(
+                controller: titleController,
+                decoration: InputDecoration(
+                  labelText: 'Title',
+                  hintText: 'Example: KFC',
+                  errorText: titleError, 
+                ),
+                onChanged: (_) {
+                  if (titleError != null) setDialogState(() => titleError = null);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: amountController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Amount (RM)',
+                  hintText: 'Example: 15.50',
+                  errorText: amountError, 
+                ),
+                onChanged: (_) {
+                  if (amountError != null) setDialogState(() => amountError = null);
+                },
+              ),
+            ],
+          );
+        },
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () async {
+            final title = titleController.text.trim();
+            final amountText = amountController.text.trim();
+            final amount = double.tryParse(amountText);
 
-                final currentUser = supabase.auth.currentUser;
-                if (currentUser == null) return;
+            bool hasError = false;
+            
+            if (title.isEmpty) {
+              titleError = 'Please enter a title';
+              hasError = true;
+            }
+            if (amountText.isEmpty) {
+              amountError = 'Please enter an amount';
+              hasError = true;
+            } else if (amount == null) {
+              amountError = 'Please enter a valid number';
+              hasError = true;
+            }
 
-                await supabase.from('expenses').insert({
-                  'user_id': currentUser.id,
-                  'title': title,
-                  'amount': amount,
-                  'category': selectedCategory,
-                  'date': DateTime.now().toIso8601String().split('T')[0],
-                });
+            if (hasError) {
+              (dialogContext as Element).markNeedsBuild(); 
+              return;
+            }
 
-                await _fetchDashboardData();
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+            final currentUser = supabase.auth.currentUser;
+            if (currentUser == null) return;
+
+            await supabase.from('expenses').insert({
+              'user_id': currentUser.id,
+              'title': title,
+              'amount': amount,
+              'category': selectedCategory,
+              'date': DateTime.now().toIso8601String().split('T')[0],
+            });
+
+            await _fetchDashboardData();
+            if (dialogContext.mounted) Navigator.pop(dialogContext);
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
+  },
+);
+}
+
+  void _showSnackBar(String message, Color bgColor) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message), backgroundColor: bgColor));
   }
 
   //Sidebar
@@ -429,7 +571,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
       case 3:
         return 'Financial Summary';
       default:
-        return 'Pocket Guard Dashboard';
+        return 'Pocket Guard';
     }
   }
 
@@ -443,6 +585,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF1E3A8A),
         foregroundColor: Colors.white,
+        centerTitle: true,
         title: Text(
           _getAppBarTitle(),
           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -467,9 +610,53 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
           children: [
             UserAccountsDrawerHeader(
               decoration: const BoxDecoration(color: Color(0xFF1E3A8A)),
-              currentAccountPicture: const CircleAvatar(
-                backgroundColor: Colors.white,
-                child: Icon(Icons.person, color: Color(0xFF1E3A8A), size: 36),
+              currentAccountPicture: GestureDetector(
+                onTap:
+                    _pickProfileImage, 
+                child: Stack(
+                  children: [
+                    Builder(
+                      builder: (context) {
+                        final currentUser =
+                            Supabase.instance.client.auth.currentUser;
+                        final String? avatarUrl =
+                            currentUser?.userMetadata?['avatar_url'];
+
+                        if (avatarUrl != null && avatarUrl.isNotEmpty) {
+                          return CircleAvatar(
+                            radius: 40,
+                            backgroundColor: Colors.white,
+                            backgroundImage: NetworkImage(avatarUrl),
+                          );
+                        }
+
+                        return const CircleAvatar(
+                          radius: 40,
+                          backgroundColor: Colors.white,
+                          child: Icon(
+                            Icons.person,
+                            color: Color(0xFF1E3A8A),
+                            size: 36,
+                          ),
+                        );
+                      },
+                    ),
+
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: const Color(0xFF1E3A8A),
+                        child: const Icon(
+                          Icons.camera_alt,
+                          color: Colors.white,
+                          size: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               accountName: const Text(
                 'Welcome',
@@ -547,6 +734,7 @@ class _PocketGuardDashboardState extends State<PocketGuardDashboard> {
         ),
       ),
       body: _buildBodyContent(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       floatingActionButton: FloatingActionButton(
         backgroundColor: const Color(0xFF1E3A8A),
         child: const Icon(
