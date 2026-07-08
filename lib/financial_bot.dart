@@ -10,8 +10,8 @@ class FinancialBotService {
     required double currentMonthExpenses,
   }) {
     const apiKey = String.fromEnvironment(
-      'Pocket_Guard_AI',
-      defaultValue: 'AQ.Ab8RN6LyusHbVc8mrF76mU-eqFxPqn9ZJgi4a-NaR9AIaPvGLA',
+      'Gemini API Key',
+      defaultValue: 'AQ.Ab8RN6JE1Q4Q4Fjt2xc36aDHJzu7jMyp2URA86fppC7fmQ8-zQ',
     );
 
     final netSavings = currentMonthIncome - currentMonthExpenses;
